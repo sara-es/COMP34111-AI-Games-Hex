@@ -1,6 +1,7 @@
 from random import choice
 
 from agents.Group016.board import HexBoard, colour_to_player, opponent
+from agents.Group016.mcts import flat_monte_carlo
 from src.AgentBase import AgentBase
 from src.Board import Board
 from src.Colour import Colour
@@ -38,4 +39,4 @@ class Group016Agent(AgentBase):
                 if hb.is_winning_move(cell, player):
                     return Move(*hb.to_xy(cell))
 
-        return Move(*hb.to_xy(choice(moves)))
+        return Move(*hb.to_xy(flat_monte_carlo(hb, me)))
