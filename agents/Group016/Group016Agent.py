@@ -2,17 +2,18 @@ from random import choice
 
 from agents.Group016.board import HexBoard, colour_to_player, opponent
 from agents.Group016.mcts import flat_monte_carlo
+from agents.Group016.swap_policy import should_swap, opening_move
 from src.AgentBase import AgentBase
 from src.Board import Board
 from src.Colour import Colour
 from src.Move import Move
 
-
+USE_SWAP_POLICY = True
 class Group016Agent(AgentBase):
     """Week 1 baseline for Group016.
 
     Each turn:
-    1. On turn 2 (only possible as player 2), swap with a 50% chance.
+    1. On turn 2 (only possible as player 2), decide whether to swap or not
     2. If a move wins immediately, play it.
     3. If the opponent could win with their next move, block that cell.
     4. Otherwise, play a random empty cell.
@@ -25,8 +26,16 @@ class Group016Agent(AgentBase):
         super().__init__(colour)
 
     def make_move(self, turn: int, board: Board, opp_move: Move | None) -> Move:
-        if turn == 2 and choice([0, 1]) == 1:
-            return Move(-1, -1)
+        if USE_SWAP_POLICY:
+            if turn == 1:
+                return opening_move()
+
+            if turn == 2 and should_swap(opp_move, board.size):
+                return Move(-1, -1)
+
+        else:
+            if turn == 2 and choice([0, 1]) == 1:
+                return Move(-1, -1)
 
         hb = HexBoard.from_engine(board)
         # read the colour every turn: a swap changes it
