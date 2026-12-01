@@ -1,0 +1,11 @@
+game,red,blue,seed,our_colour,winner_colour,winner,status,duration_s,our_move_time_s,opp_move_time_s
+1,Group016Agent,NaiveAgent,1234,Red,Red,Group016Agent,ok,16.95,16.022,0.014
+2,NaiveAgent,Group016Agent,1235,Blue,Blue,Group016Agent,ok,14.89,14.018,0.011
+3,Group016Agent,NaiveAgent,1236,Red,Red,Group016Agent,ok,14.91,14.02,0.014
+4,NaiveAgent,Group016Agent,1237,Blue,Blue,Group016Agent,ok,15.88,15.02,0.013
+5,Group016Agent,NaiveAgent,1238,Red,Red,Group016Agent,ok,14.87,14.019,0.015
+6,NaiveAgent,Group016Agent,1239,Blue,Blue,Group016Agent,ok,15.84,15.018,0.014
+7,Group016Agent,NaiveAgent,1240,Red,Red,Group016Agent,ok,15.89,15.019,0.016
+8,NaiveAgent,Group016Agent,1241,Blue,Blue,Group016Agent,ok,15.93,15.038,0.045
+9,Group016Agent,NaiveAgent,1242,Red,Red,Group016Agent,ok,13.96,13.018,0.012
+10,NaiveAgent,Group016Agent,1243,Blue,Blue,Group016Agent,ok,11.01,10.015,0.01
