@@ -23,6 +23,8 @@ OPP_AGENT = "agents.DefaultAgents.NaiveAgent NaiveAgent"
 MOVE_TIME_RE = re.compile(r"^\s*(Red|Blue):\s*(\d+(?:\.\d+)?)\s*s\b",
                           re.IGNORECASE | re.MULTILINE)
 
+# this is to identify the winner
+
 
 def parse_winner_colour(output):
     """Find the line starting with 'winner,' and return its 2nd value (Red/Blue)."""
@@ -33,6 +35,8 @@ def parse_winner_colour(output):
                 return parts[1].strip().capitalize()
     return ""
 
+# extracts both players' move times
+
 
 def parse_move_times(output):
     """Return {'Red': seconds, 'Blue': seconds}, using the last match for each colour."""
@@ -40,6 +44,8 @@ def parse_move_times(output):
     for colour, value in MOVE_TIME_RE.findall(output):
         times[colour.capitalize()] = float(value)
     return times
+
+# runs one game
 
 
 def run_game(red_agent, blue_agent, seed, our_colour):
@@ -93,6 +99,8 @@ def run_game(red_agent, blue_agent, seed, our_colour):
 
     return result
 
+# runs multiple games.
+
 
 def run_matches(num_games=NUM_GAMES, start_seed=START_SEED):
     """Alternate colours, give each game its own seed, collect results."""
@@ -115,6 +123,8 @@ def run_matches(num_games=NUM_GAMES, start_seed=START_SEED):
         print(f"{res['status']} | winner={res['winner'] or '-'} "
               f"| {res['duration']:.1f}s")
     return results
+
+# generate report :
 
 
 def _mean(values):
