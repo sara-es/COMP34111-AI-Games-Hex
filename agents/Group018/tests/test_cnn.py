@@ -9,6 +9,8 @@ from agents.Group018.ml.model import HexNet
 from agents.Group018.ml.encoding import (encode_board, legal_move_mask, rotate_180)
 from agents.Group018.ml.dataset import (HexDataset, load_records, split_by_game, create_dataloaders)
 from agents.Group018.ml.train import (calculate_loss, run_epoch, save_checkpoint)
+from agents.Group018.ml import load, policy_prior
+from src.Move import Move
 
 
 @pytest.fixture
@@ -392,3 +394,27 @@ class TestTraining:
             model.parameters(), restored.parameters()
         ):
             assert torch.equal(original, loaded)
+
+
+class TestStudent:
+
+    def test_uniform_policy(self):
+        legal = [
+            Move(0, 0),
+            Move(1, 1),
+            Move(2, 2),
+        ]
+
+        priors = policy_prior(None, legal)
+
+        assert len(priors) == 3
+        assert priors[(0, 0)] == pytest.approx(1 / 3)
+        assert priors[(1, 1)] == pytest.approx(1 / 3)
+        assert priors[(2, 2)] == pytest.approx(1 / 3)
+        assert sum(priors.values()) == pytest.approx(1.0)
+
+    def test_no_legal_moves(self):
+        assert policy_prior(None, []) == {}
+
+    def test_placeholder_loader(self):
+        assert load("nonexistent.pt") is None
