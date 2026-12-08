@@ -2,9 +2,11 @@
 import numpy as np
 import pytest
 import torch
+import json
 
 from agents.Group018.ml.model import HexNet
 from agents.Group018.ml.encoding import (encode_board, legal_move_mask, rotate_180)
+from agents.Group018.ml.dataset import (HexDataset, load_records, split_by_game, create_dataloaders)
 
 
 @pytest.fixture
@@ -151,3 +153,136 @@ class TestIntegration:
         assert value.shape == (1, 1)
         assert torch.isfinite(policy).all()
         assert torch.isfinite(value).all()
+
+
+class TestDataset:
+
+    @pytest.fixture
+    def records(self):
+        """Create mock MCTS records from 20 games."""
+        records = []
+
+        for game_id in range(20):
+            for ply in range(5):
+                cells = [0] * 121
+                cells[0] = 1
+                cells[1] = 2
+
+                visits = [0] * 121
+                visits[2] = 60
+                visits[3] = 30
+                visits[4] = 10
+
+                records.append({
+                    "game": game_id,
+                    "ply": ply,
+                    "size": 11,
+                    "cells": cells,
+                    "to_move": 1,
+                    "visits": visits,
+                    "move": 2,
+                    "result": 1 if game_id % 2 == 0 else -1,
+                    "budget_sec": 1.0,
+                })
+
+        return records
+
+    def test_dataset_length(self, records):
+        dataset = HexDataset(records)
+        assert len(dataset) == 100
+
+    def test_dataset_shapes(self, records):
+        dataset = HexDataset(records)
+
+        state, policy, value = dataset[0]
+
+        assert state.shape == (3, 11, 11)
+        assert policy.shape == (121,)
+        assert value.shape == (1,)
+
+        assert state.dtype == torch.float32
+        assert policy.dtype == torch.float32
+        assert value.dtype == torch.float32
+
+    def test_policy_normalisation(self, records):
+        dataset = HexDataset(records)
+        _, policy, _ = dataset[0]
+
+        assert torch.isclose(policy.sum(), torch.tensor(1.0))
+        assert torch.isclose(policy[2], torch.tensor(0.6))
+        assert torch.isclose(policy[3], torch.tensor(0.3))
+        assert torch.isclose(policy[4], torch.tensor(0.1))
+
+        assert policy[0] == 0
+        assert policy[1] == 0
+
+    def test_value_target(self, records):
+        dataset = HexDataset(records)
+
+        assert dataset[0][2].item() == 1
+        assert dataset[5][2].item() == -1
+
+    def test_split_by_game(self, records):
+        train, val, test = split_by_game(records)
+
+        def game_ids(dataset):
+            return {r["game"] for r in dataset.records}
+
+        train_ids = game_ids(train)
+        val_ids = game_ids(val)
+        test_ids = game_ids(test)
+
+        assert train_ids.isdisjoint(val_ids)
+        assert train_ids.isdisjoint(test_ids)
+        assert val_ids.isdisjoint(test_ids)
+
+        assert len(train) + len(val) + len(test) == 100
+
+    def test_split_is_reproducible(self, records):
+        split1 = split_by_game(records, seed=42)
+        split2 = split_by_game(records, seed=42)
+
+        for ds1, ds2 in zip(split1, split2):
+            ids1 = [r["game"] for r in ds1.records]
+            ids2 = [r["game"] for r in ds2.records]
+            assert ids1 == ids2
+
+    def test_jsonl_loading(self, records, tmp_path):
+        path = tmp_path / "test.jsonl"
+
+        with open(path, "w") as file:
+            for record in records:
+                file.write(json.dumps(record) + "\n")
+
+        loaded = load_records(path)
+
+        assert len(loaded) == 100
+        assert loaded[0]["cells"] == records[0]["cells"]
+
+    def test_dataloader_batches(self, records, tmp_path):
+        path = tmp_path / "test.jsonl"
+
+        with open(path, "w") as file:
+            for record in records:
+                file.write(json.dumps(record) + "\n")
+
+        train_loader, _, _ = create_dataloaders(
+            path, batch_size=8
+        )
+
+        states, policies, values = next(iter(train_loader))
+
+        assert states.shape == (8, 3, 11, 11)
+        assert policies.shape == (8, 121)
+        assert values.shape == (8, 1)
+
+    def test_rejects_zero_visits(self, records, tmp_path):
+        records[0]["visits"] = [0] * 121
+        path = tmp_path / "invalid.jsonl"
+
+        with open(path, "w") as file:
+            for record in records:
+                file.write(json.dumps(record) + "\n")
+
+        with pytest.raises(ValueError):
+            load_records(path)
