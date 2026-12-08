@@ -2,11 +2,13 @@
 import numpy as np
 import pytest
 import torch
+from torch.utils.data import DataLoader, TensorDataset
 import json
 
 from agents.Group018.ml.model import HexNet
 from agents.Group018.ml.encoding import (encode_board, legal_move_mask, rotate_180)
 from agents.Group018.ml.dataset import (HexDataset, load_records, split_by_game, create_dataloaders)
+from agents.Group018.ml.train import (calculate_loss, run_epoch, save_checkpoint)
 
 
 @pytest.fixture
@@ -286,3 +288,107 @@ class TestDataset:
 
         with pytest.raises(ValueError):
             load_records(path)
+
+
+class TestTraining:
+
+    @pytest.fixture
+    def training_data(self):
+        # Small synthetic batch of valid-looking boards.
+        states = torch.zeros(8, 3, 11, 11)
+
+        # Each board has one Red and one Blue stone.
+        states[:, 0, 0, 0] = 1
+        states[:, 1, 0, 1] = 1
+        states[:, 2] = 1
+
+        # Policy targets choose an empty cell.
+        policies = torch.zeros(8, 121)
+        policies[:, 2] = 1.0
+
+        # Four eventual wins and four losses.
+        values = torch.tensor(
+            [[1.0], [-1.0]] * 4
+        )
+
+        return states, policies, values
+
+    def test_loss_is_finite(self, model, training_data):
+        states, policies, values = training_data
+
+        loss, metrics = calculate_loss(
+            model, states, policies, values
+        )
+
+        assert torch.isfinite(loss)
+        assert metrics["policy_loss"] >= 0
+        assert metrics["value_loss"] >= 0
+
+    def test_training_updates_weights(self, model, training_data):
+        states, policies, values = training_data
+
+        dataset = TensorDataset(states, policies, values)
+        loader = DataLoader(dataset, batch_size=4)
+
+        optimizer = torch.optim.AdamW(
+            model.parameters(), lr=0.001
+        )
+
+        before = model.input_layer[0].weight.detach().clone()
+
+        run_epoch(
+            model, loader, torch.device("cpu"), optimizer
+        )
+
+        after = model.input_layer[0].weight.detach()
+
+        assert not torch.equal(before, after)
+
+    def test_validation_does_not_update_weights(
+        self, model, training_data
+    ):
+        states, policies, values = training_data
+
+        loader = DataLoader(
+            TensorDataset(states, policies, values),
+            batch_size=4,
+        )
+
+        before = model.input_layer[0].weight.detach().clone()
+
+        metrics = run_epoch(
+            model, loader, torch.device("cpu")
+        )
+
+        after = model.input_layer[0].weight.detach()
+
+        assert torch.equal(before, after)
+        assert metrics["loss"] >= 0
+
+    def test_checkpoint_saving(self, model, tmp_path):
+        path = tmp_path / "best.pt"
+
+        save_checkpoint(
+            model, path, epoch=3, val_loss=1.5
+        )
+
+        assert path.exists()
+
+        checkpoint = torch.load(
+            path,
+            map_location="cpu",
+            weights_only=True,
+        )
+
+        assert checkpoint["epoch"] == 3
+        assert checkpoint["val_loss"] == 1.5
+
+        restored = HexNet(**checkpoint["model_config"])
+        restored.load_state_dict(
+            checkpoint["model_state_dict"]
+        )
+
+        for original, loaded in zip(
+            model.parameters(), restored.parameters()
+        ):
+            assert torch.equal(original, loaded)
